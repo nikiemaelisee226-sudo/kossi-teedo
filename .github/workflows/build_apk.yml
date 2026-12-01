@@ -19,6 +19,21 @@ jobs:
         run: |
           flutter create . --project-name kossi_teedo
           cp google-services.json android/app/google-services.json
+          python3 -c '
+          import pathlib
+          s = pathlib.Path("android/settings.gradle.kts")
+          if s.exists():
+            txt = s.read_text()
+            if "google-services" not in txt:
+              txt = txt.replace("id(\"com.android.application\")", "id(\"com.google.gms.google-services\") version \"4.4.2\" apply false\n    id(\"com.android.application\")")
+              s.write_text(txt)
+          b = pathlib.Path("android/app/build.gradle.kts")
+          if b.exists():
+            txt = b.read_text()
+            if "google-services" not in txt:
+              txt = txt.replace("id(\"com.android.application\")", "id(\"com.android.application\")\n    id(\"com.google.gms.google-services\")")
+              b.write_text(txt)
+          '
 
       - name: Install dependencies
         run: flutter pub get
