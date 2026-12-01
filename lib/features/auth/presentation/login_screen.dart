@@ -15,18 +15,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _loading = false;
   String? _error;
 
-  Future<void> _submit() async {
+  Future<void> _submit({bool isSignUp = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      await ref.read(authRepositoryProvider).signInWithEmail(
-            _emailCtrl.text,
-            _passCtrl.text,
-          );
+      final repo = ref.read(authRepositoryProvider);
+      if (isSignUp) {
+        await repo.signUpWithEmail(_emailCtrl.text, _passCtrl.text);
+      } else {
+        await repo.signInWithEmail(_emailCtrl.text, _passCtrl.text);
+      }
     } catch (e) {
-      setState(() => _error = 'Identifiants incorrects');
+      setState(() => _error = isSignUp
+          ? 'Impossible de créer le compte (vérifie email/mot de passe 6+ car.)'
+          : 'Identifiants incorrects');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -71,10 +75,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               const SizedBox(height: 24),
               FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-                onPressed: _loading ? null : _submit,
+                onPressed: _loading ? null : () => _submit(isSignUp: false),
                 child: _loading
                     ? const CircularProgressIndicator()
                     : const Text('SE CONNECTER', style: TextStyle(fontSize: 16)),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                onPressed: _loading ? null : () => _submit(isSignUp: true),
+                child: const Text('CRÉER UN COMPTE'),
               ),
             ],
           ),
