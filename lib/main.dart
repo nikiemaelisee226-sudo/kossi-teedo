@@ -8,21 +8,44 @@ import 'features/home/home_shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  String? firebaseError;
+  try {
+    await Firebase.initializeApp();
+    FirebaseFirestore.instance.settings = const Settings(
+      persistenceEnabled: true,
+      cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+    );
+  } catch (e) {
+    firebaseError = e.toString();
+  }
 
-  FirebaseFirestore.instance.settings = const Settings(
-    persistenceEnabled: true,
-    cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
-  );
-
-  runApp(const ProviderScope(child: KossiTeedoApp()));
+  runApp(ProviderScope(child: KossiTeedoApp(firebaseError: firebaseError)));
 }
 
 class KossiTeedoApp extends ConsumerWidget {
-  const KossiTeedoApp({super.key});
+  final String? firebaseError;
+  const KossiTeedoApp({super.key, this.firebaseError});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (firebaseError != null) {
+      return MaterialApp(
+        title: 'Kossi Tèedo',
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'Firebase non configuré.\nAjoute google-services.json dans android/app/.\n\nDétail: $firebaseError',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     final authState = ref.watch(authStateProvider);
     return MaterialApp(
       title: 'Kossi Tèedo',
