@@ -9,11 +9,12 @@ class AuthRepository {
   AuthRepository(this._auth, this._db);
 
   Stream<AppUser?> watchCurrentUser() {
-    return _auth.authStateChanges().asyncMap((firebaseUser) async {
-      if (firebaseUser == null) return null;
-      final doc = await _db.collection('users').doc(firebaseUser.uid).get();
-      if (!doc.exists || doc.data() == null) return null;
-      return AppUser.fromMap(doc.data()!);
+    return _auth.authStateChanges().asyncExpand((firebaseUser) {
+      if (firebaseUser == null) return Stream.value(null);
+      return _db.collection('users').doc(firebaseUser.uid).snapshots().map((doc) {
+        if (!doc.exists || doc.data() == null) return null;
+        return AppUser.fromMap(doc.data()!);
+      });
     });
   }
 

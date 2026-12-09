@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/widgets/barcode_scanner_screen.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../data/product_repository.dart';
 import '../domain/entities/product.dart';
@@ -49,13 +50,34 @@ class ProductListScreen extends ConsumerWidget {
                   ),
                 ),
                 onTap: () => _openForm(context, repo, user.shopId, p),
-                onLongPress: () => repo.deleteProduct(user.shopId, p.id),
+                onLongPress: () => _confirmDelete(context, repo, user.shopId, p),
               );
             },
           );
         },
       ),
     );
+  }
+
+  Future<void> _confirmDelete(
+      BuildContext context, ProductRepository repo, String shopId, Product p) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer le produit ?'),
+        content: Text('Voulez-vous vraiment supprimer « ${p.name} » ?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true) {
+      await repo.deleteProduct(shopId, p.id);
+    }
   }
 
   void _openForm(BuildContext context, ProductRepository repo, String shopId, Product? existing) {
@@ -65,6 +87,7 @@ class ProductListScreen extends ConsumerWidget {
     final buyCtrl = TextEditingController(text: existing?.buyPrice.toString() ?? '0');
     final sellCtrl = TextEditingController(text: existing?.sellPrice.toString() ?? '0');
     final stockCtrl = TextEditingController(text: existing?.stockQty.toString() ?? '0');
+    final alertCtrl = TextEditingController(text: existing?.minStockAlert.toString() ?? '5');
 
     showModalBottomSheet(
       context: context,
@@ -85,22 +108,39 @@ class ProductListScreen extends ConsumerWidget {
               const SizedBox(height: 12),
               TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nom')),
               TextField(controller: catCtrl, decoration: const InputDecoration(labelText: 'Catégorie')),
-              TextField(controller: barcodeCtrl, decoration: const InputDecoration(labelText: 'Code-barres')),
+              TextField(
+                controller: barcodeCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Code-barres',
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.qr_code_scanner),
+                    onPressed: () async {
+                      final code = await Navigator.of(ctx).push<String>(
+                        MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
+                      );
+                      if (code != null) barcodeCtrl.text = code;
+                    },
+                  ),
+                ),
+              ),
               TextField(controller: buyCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: "Prix d'achat (FCFA)")),
               TextField(controller: sellCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Prix de vente (FCFA)')),
               TextField(controller: stockCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantité en stock')),
+              TextField(controller: alertCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: "Seuil d'alerte stock")),
               const SizedBox(height: 16),
               FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
                 onPressed: () async {
+                  if (nameCtrl.text.trim().isEmpty) return;
                   final product = Product(
                     id: existing?.id ?? '',
                     name: nameCtrl.text.trim(),
-                    category: catCtrl.text.trim(),
+                    category: catCtrl.text.trim().isEmpty ? 'Général' : catCtrl.text.trim(),
                     barcode: barcodeCtrl.text.trim(),
                     buyPrice: int.tryParse(buyCtrl.text) ?? 0,
                     sellPrice: int.tryParse(sellCtrl.text) ?? 0,
                     stockQty: int.tryParse(stockCtrl.text) ?? 0,
+                    minStockAlert: int.tryParse(alertCtrl.text) ?? 5,
                   );
                   await repo.saveProduct(shopId, product);
                   if (ctx.mounted) Navigator.pop(ctx);

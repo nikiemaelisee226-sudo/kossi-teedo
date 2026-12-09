@@ -2,10 +2,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/widgets/barcode_scanner_screen.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../products/data/product_repository.dart';
 import '../../products/domain/entities/product.dart';
 import 'cart_controller.dart';
+import 'checkout_sheet.dart';
 
 final productsStreamProvider = StreamProvider<List<Product>>((ref) {
   final user = ref.watch(authStateProvider).valueOrNull;
@@ -23,6 +25,42 @@ class PosScreen extends ConsumerStatefulWidget {
 class _PosScreenState extends ConsumerState<PosScreen> {
   String _query = '';
 
+  Future<void> _scanBarcode(List<Product> products) async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
+    );
+    if (code == null || !mounted) return;
+
+    final match = products.where((p) => p.barcode == code).firstOrNull;
+    if (match == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Produit introuvable pour le code $code')),
+      );
+      return;
+    }
+    if (match.stockQty <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Stock épuisé pour ${match.name}')),
+      );
+      return;
+    }
+    ref.read(cartProvider.notifier).addProduct(match);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Ajouté : ${match.name}'),
+        duration: const Duration(seconds: 1),
+      ),
+    );
+  }
+
+  void _openCheckout() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const CheckoutSheet(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final productsAsync = ref.watch(productsStreamProvider);
@@ -34,7 +72,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.qr_code_scanner),
-            onPressed: () {},
+            onPressed: () => _scanBarcode(productsAsync.valueOrNull ?? []),
           ),
           IconButton(
             icon: const Icon(Icons.logout),
@@ -131,7 +169,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 ),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(minimumSize: const Size(160, 54)),
-                  onPressed: cart.items.isEmpty ? null : () {},
+                  onPressed: cart.items.isEmpty ? null : _openCheckout,
                   icon: const Icon(Icons.payments),
                   label: const Text('ENCAISSER'),
                 ),

@@ -19,7 +19,11 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isOwner(resource.data.shopId));
-      allow write: if isSignedIn() && isOwner(request.resource.data.shopId);
+      allow create: if isSignedIn() && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.active == true;
+      allow update: if isSignedIn() && isOwner(resource.data.shopId) && isOwner(request.resource.data.shopId);
+      allow delete: if isSignedIn() && isOwner(resource.data.shopId);
     }
 
     match /shops/{shopId} {
