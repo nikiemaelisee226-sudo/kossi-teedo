@@ -2,6 +2,7 @@ const DELIVERY_FEE = 1000;
 const FREE_DELIVERY_THRESHOLD = 5;
 const WHATSAPP_NUMBER = "22676563585";
 const WHATSAPP_NUMBER_2 = "22676260170";
+const ORDER_EMAIL = "nikiemaelisee226@gmail.com";
 
 const varietyButtons = document.querySelectorAll(".variety-btn");
 const tierRows = document.querySelectorAll(".tier-row");
@@ -161,15 +162,63 @@ tierRows.forEach((row) => {
   input.addEventListener("input", updateSummary);
 });
 
-orderForm.addEventListener("submit", (event) => {
+orderForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!ensureAtLeastOneChicken()) return;
 
-  const { totalQty, total } = getOrderState();
+  const { items, totalQty, delivery, total } = getOrderState();
   const name = document.getElementById("customerName").value.trim();
+  const phone = document.getElementById("customerPhone").value.trim();
   const address = document.getElementById("customerAddress").value.trim();
+  const time = document.getElementById("deliveryTime").value;
+  const note = document.getElementById("customerNote").value.trim();
 
-  modalMessage.textContent = `Merci ${name} ! Votre commande de ${totalQty} × ${selectedVariety} (${formatFCFA(total)}) pour "${address}" est prête.`;
+  const submitBtn = orderForm.querySelector('button[type="submit"]');
+  const originalBtnText = submitBtn.textContent;
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Envoi en cours...";
+
+  const detail = items
+    .map(
+      (item) =>
+        `${item.qty} x ${item.label} (${formatFCFA(item.price)}) = ${formatFCFA(item.lineTotal)}`
+    )
+    .join(" | ");
+
+  let emailSent = false;
+  try {
+    const response = await fetch(`https://formsubmit.co/ajax/${ORDER_EMAIL}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        _subject: `Nouvelle commande WEND ZIIRI - ${name} (${totalQty} poulets)`,
+        Variete: selectedVariety,
+        Detail: detail,
+        Quantite_Totale: `${totalQty} poulet(s)`,
+        Livraison: delivery === 0 ? "Gratuite" : formatFCFA(delivery),
+        Total_a_Payer: formatFCFA(total),
+        Nom: name,
+        Telephone: phone,
+        Adresse: address,
+        Creneau: time,
+        Note: note || "Aucune",
+      }),
+    });
+    emailSent = response.ok;
+  } catch {
+    emailSent = false;
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = originalBtnText;
+  }
+
+  modalMessage.textContent = emailSent
+    ? `Merci ${name} ! Votre commande de ${totalQty} × ${selectedVariety} (${formatFCFA(total)}) pour "${address}" a bien été envoyée. Vous pouvez aussi nous écrire sur WhatsApp ci-dessous.`
+    : `Merci ${name} ! Votre commande de ${totalQty} × ${selectedVariety} (${formatFCFA(total)}) pour "${address}" est prête. Cliquez sur un des boutons WhatsApp ci-dessous pour l'envoyer directement.`;
+
   modalWhatsappLink.href = buildWhatsappUrl(WHATSAPP_NUMBER);
   modalWhatsappLink2.href = buildWhatsappUrl(WHATSAPP_NUMBER_2);
   confirmModal.hidden = false;
